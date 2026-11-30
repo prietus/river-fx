@@ -38,6 +38,9 @@ config: Config,
 /// Not equivalent to wlr_keyboard.keycodes.
 /// This state is necessary to handle removing keyboards from groups properly.
 pressed: std.AutoArrayHashMapUnmanaged(u32, void) = .empty,
+/// Set of keys this device holds, as its events arrive (before the queue).
+/// Used to drop a press of a key the device already holds, see queueKey().
+held: std.AutoArrayHashMapUnmanaged(u32, void) = .empty,
 /// Only null during initialization or due to allocation failure.
 group: ?*KeyboardGroup = null,
 
@@ -68,6 +71,9 @@ pub fn create(seat: *Seat, wlr_device: *wlr.InputDevice, options: InputDevice.Op
 
     try keyboard.pressed.ensureTotalCapacity(util.gpa, KeyboardGroup.pressed_count_max);
     errdefer keyboard.pressed.deinit(util.gpa);
+
+    try keyboard.held.ensureTotalCapacity(util.gpa, KeyboardGroup.pressed_count_max);
+    errdefer keyboard.held.deinit(util.gpa);
 
     try keyboard.device.init(seat, wlr_device, options);
     errdefer keyboard.device.deinit();
@@ -181,6 +187,7 @@ fn maybeDestroy(keyboard: *Keyboard) void {
     if (keyboard.group) |group| group.unref(keyboard.pressed.keys());
 
     keyboard.pressed.deinit(util.gpa);
+    keyboard.held.deinit(util.gpa);
     util.gpa.destroy(keyboard);
 }
 
@@ -216,6 +223,22 @@ pub fn processKeymap(keyboard: *Keyboard, keymap: *xkb.Keymap) void {
 fn queueKey(listener: *wl.Listener(*wlr.Keyboard.event.Key), event: *wlr.Keyboard.event.Key) void {
     const keyboard: *Keyboard = @fieldParentPtr("key", listener);
     assert(!keyboard.device_destroyed);
+
+    // A device cannot press a key it already holds. The virtual keyboard of
+    // an input method does: IBus repeats a held key by sending its press
+    // again and again, with one release at the end. A keyboard group counts
+    // the presses of a key, since several keyboards may share it, and waits
+    // for as many releases: those repeats left the key pressed for clients
+    // forever, which kept repeating it themselves. Clients repeat held keys
+    // on their own anyway, so the extra presses are just dropped.
+    if (event.state == .pressed) {
+        if (keyboard.held.contains(event.keycode)) return;
+        if (keyboard.held.count() < KeyboardGroup.pressed_count_max) {
+            keyboard.held.putAssumeCapacity(event.keycode, {});
+        }
+    } else {
+        _ = keyboard.held.swapRemove(event.keycode);
+    }
 
     if (keyboard.group) |group| {
         if (group.processKeyBuiltin(event)) {
