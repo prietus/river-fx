@@ -26,6 +26,8 @@ currently on river 0.5.2):
   look of the blur (passes, radius, noise, saturation) can be set too. Windows
   can be dimmed, shrink as they close and cross-fade when they change size;
   layer surfaces can fade in and out; menus can blur what is behind them.
+  The window manager is also told where the text cursor is while an input
+  method runs, to put a window next to it.
 
 Window managers that do not know the protocol work exactly as on river. It
 was written for [rivermonad](https://github.com/prietus/rivermonad), which

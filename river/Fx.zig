@@ -7,6 +7,7 @@ const Fx = @This();
 
 const std = @import("std");
 const math = std.math;
+const wlr = @import("wlroots");
 const wayland = @import("wayland");
 const wl = wayland.server.wl;
 const river = wayland.server.river;
@@ -19,6 +20,12 @@ const scenefx = @import("scenefx.zig");
 const log = std.log.scoped(.wm);
 
 global: *wl.Global,
+
+/// The river_fx_v1 objects bound, to send them text_cursor.
+objects: wl.list.Head(river.FxV1, null),
+
+/// The text cursor last told to the wm, in layout coordinates.
+text_cursor: ?wlr.Box = null,
 
 /// set_popup_blur
 popup_blur: f32 = 0,
@@ -111,24 +118,46 @@ fn setBlurData(data: scenefx.BlurData) void {
 
 pub fn init(fx: *Fx) !void {
     fx.* = .{
-        .global = try wl.Global.create(server.wl_server, river.FxV1, 5, *Fx, fx, bind),
+        .global = try wl.Global.create(server.wl_server, river.FxV1, 6, *Fx, fx, bind),
+        .objects = undefined,
     };
+    fx.objects.init();
 }
 
 pub fn deinit(fx: *Fx) void {
     fx.global.destroy();
 }
 
-fn bind(client: *wl.Client, _: *Fx, version: u32, id: u32) void {
+fn bind(client: *wl.Client, fx: *Fx, version: u32, id: u32) void {
     const object = river.FxV1.create(client, version, id) catch {
         client.postNoMemory();
         log.err("out of memory", .{});
         return;
     };
     object.setHandler(?*anyopaque, handleRequest, handleDestroy, null);
+    fx.objects.append(object);
+    if (fx.text_cursor) |box| sendTextCursor(object, box);
 }
 
-fn handleDestroy(_: *river.FxV1, _: ?*anyopaque) void {
+fn sendTextCursor(object: *river.FxV1, text_cursor: ?wlr.Box) void {
+    if (object.getVersion() < 6) return;
+    if (text_cursor) |box| {
+        object.sendTextCursor(box.x, box.y, box.width, box.height);
+    } else {
+        object.sendTextCursorGone();
+    }
+}
+
+/// Tell the wm where text is being typed (null: nowhere), if it changed.
+pub fn setTextCursor(fx: *Fx, text_cursor: ?wlr.Box) void {
+    if (std.meta.eql(fx.text_cursor, text_cursor)) return;
+    fx.text_cursor = text_cursor;
+    var it = fx.objects.iterator(.forward);
+    while (it.next()) |object| sendTextCursor(object, text_cursor);
+}
+
+fn handleDestroy(object: *river.FxV1, _: ?*anyopaque) void {
+    object.getLink().remove();
     // The wm is gone (or restarting): layer surfaces go back to plain.
     server.fx.layer_rules_len = 0;
     server.fx.popup_blur = 0;

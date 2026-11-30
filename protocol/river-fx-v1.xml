@@ -37,7 +37,7 @@
     together with positions, borders and the rest of the rendering state.
   </description>
 
-  <interface name="river_fx_v1" version="5">
+  <interface name="river_fx_v1" version="6">
     <description summary="window effects global">
       This global should only be advertised to the window manager process.
 
@@ -304,5 +304,38 @@
       <arg name="strength" type="uint" summary="0 (none) to 0xffffffff (full)"/>
       <arg name="corner_radius" type="uint" summary="in logical pixels"/>
     </request>
+
+    <event name="text_cursor" since="6">
+      <description summary="where text is being typed">
+        The rectangle of the text cursor (the caret) of the surface that has
+        text input enabled, in the global compositor coordinate space, as
+        river_node_v1.set_position takes them. A window manager may use it
+        to put a window next to where the user is typing, for example the
+        candidate window of an input method that opens it as an ordinary
+        window instead of as an input method popup.
+
+        It is sent when the rectangle changes, and once to a new
+        river_fx_v1 object if there is one at that moment. The rectangle is
+        the one the client gave last: it does not follow a window that is
+        moved until the client updates it. It is only known while an input
+        method is running and for clients that tell where their cursor is
+        (text-input-v3 with a cursor rectangle).
+
+        This event is not part of a manage or render sequence and may be
+        sent at any time.
+      </description>
+      <arg name="x" type="int"/>
+      <arg name="y" type="int"/>
+      <arg name="width" type="int"/>
+      <arg name="height" type="int"/>
+    </event>
+
+    <event name="text_cursor_gone" since="6">
+      <description summary="no text is being typed">
+        No surface has text input enabled any more, or the one that has it
+        does not tell where its cursor is: the rectangle of the last
+        text_cursor event is no longer valid.
+      </description>
+    </event>
   </interface>
 </protocol>

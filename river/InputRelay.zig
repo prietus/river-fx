@@ -14,6 +14,7 @@ const util = @import("util.zig");
 
 const TextInput = @import("TextInput.zig");
 const InputPopup = @import("InputPopup.zig");
+const SceneNodeData = @import("SceneNodeData.zig");
 const Seat = @import("Seat.zig");
 const Keyboard = @import("Keyboard.zig");
 
@@ -170,6 +171,7 @@ fn handleInputMethodGrabKeyboardDestroy(listener: *wl.Listener(void)) void {
 pub fn disableTextInput(relay: *InputRelay) void {
     assert(relay.text_input != null);
     relay.text_input = null;
+    server.fx.setTextCursor(null);
 
     if (relay.input_method) |input_method| {
         {
@@ -179,6 +181,25 @@ pub fn disableTextInput(relay: *InputRelay) void {
         input_method.sendDeactivate();
         input_method.sendDone();
     }
+}
+
+/// The text cursor of the enabled text input in layout coordinates, if
+/// its client tells where it is (river-fx-v1 text_cursor).
+fn textCursor(relay: *InputRelay) ?wlr.Box {
+    const wlr_text_input = (relay.text_input orelse return null).wlr_text_input;
+    if (!wlr_text_input.current.features.cursor_rectangle) return null;
+    const surface = wlr_text_input.focused_surface orelse return null;
+    const focused = SceneNodeData.fromSurface(surface) orelse return null;
+
+    var x: c_int = undefined;
+    var y: c_int = undefined;
+    _ = focused.node.coords(&x, &y);
+
+    // Relative to the surface with the active text input
+    var box = wlr_text_input.current.cursor_rectangle;
+    box.x += x;
+    box.y += y;
+    return box;
 }
 
 pub fn sendInputMethodState(relay: *InputRelay) void {
@@ -197,6 +218,8 @@ pub fn sendInputMethodState(relay: *InputRelay) void {
             );
         }
     }
+
+    server.fx.setTextCursor(relay.textCursor());
 
     input_method.sendTextChangeCause(wlr_text_input.current.text_change_cause);
 
