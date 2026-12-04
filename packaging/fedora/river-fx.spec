@@ -55,6 +55,7 @@ Source11:       https://ziglang.org/download/%{zig_ver}/zig-aarch64-linux-%{zig_
 
 ExclusiveArch:  x86_64 aarch64
 
+BuildRequires:  chrpath
 BuildRequires:  gcc
 BuildRequires:  pkg-config
 BuildRequires:  scdoc
@@ -115,6 +116,9 @@ DESTDIR=$PWD/out %{zig} build %{zig_flags}
 
 %install
 cp -a out/. %{buildroot}/
+# --search-prefix leaves a run path to the system's libraries, where the
+# loader looks anyway.
+chrpath --delete %{buildroot}%{_bindir}/river
 install -D -m644 -pv contrib/river.desktop %{buildroot}%{_datadir}/wayland-sessions/river.desktop
 # The protocol files are those of river: Fedora's river-protocols-devel has them.
 rm -rf %{buildroot}%{_datadir}/pkgconfig/river-protocols.pc %{buildroot}%{_datadir}/river-protocols
