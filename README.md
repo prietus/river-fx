@@ -28,6 +28,10 @@ currently on river 0.5.2):
   layer surfaces can fade in and out; menus can blur what is behind them.
   The window manager is also told where the text cursor is while an input
   method runs, to put a window next to it.
+- it tells the window manager, with that protocol, when a window wants
+  attention: its client rang the system bell (`xdg-system-bell-v1`, which
+  river does not offer) or asked for it to be activated
+  (`xdg-activation-v1`, which river ignores).
 
 Window managers that do not know the protocol work exactly as on river. It
 was written for [rivermonad](https://github.com/prietus/rivermonad), which

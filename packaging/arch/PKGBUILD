@@ -2,7 +2,7 @@
 # Based on the river package of Arch Linux (Daurnimator, Andrea Feletto).
 
 pkgname=river-fx
-pkgver=0.5.2.fx5
+pkgver=0.5.2.fx6
 pkgrel=1
 pkgdesc='river (non-monolithic Wayland compositor) drawn with SceneFX: opacity, rounded corners, blur and shadows for window managers'
 arch=('x86_64' 'aarch64')

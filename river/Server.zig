@@ -20,6 +20,7 @@ const InputManager = @import("InputManager.zig");
 const Fx = @import("Fx.zig");
 const LayerShell = @import("LayerShell.zig");
 const scenefx = @import("scenefx.zig");
+const system_bell = @import("system_bell.zig");
 const LibinputConfig = @import("LibinputConfig.zig");
 const LockManager = @import("LockManager.zig");
 const Output = @import("Output.zig");
@@ -74,6 +75,7 @@ cursor_shape_manager: *wlr.CursorShapeManagerV1,
 xdg_shell: *wlr.XdgShell,
 xdg_decoration_manager: *wlr.XdgDecorationManagerV1,
 xdg_activation: *wlr.XdgActivationV1,
+xdg_system_bell: *system_bell.XdgSystemBellV1,
 xdg_foreign_registry: *wlr.XdgForeignRegistry,
 xdg_foreign_v2: *wlr.XdgForeignV2,
 
@@ -115,6 +117,7 @@ renderer_lost: wl.Listener(void) = .init(handleRendererLost),
 new_xdg_toplevel: wl.Listener(*wlr.XdgToplevel) = .init(handleNewXdgToplevel),
 new_toplevel_decoration: wl.Listener(*wlr.XdgToplevelDecorationV1) = .init(handleNewToplevelDecoration),
 request_activate: wl.Listener(*wlr.XdgActivationV1.event.RequestActivate) = .init(handleRequestActivate),
+ring_bell: wl.Listener(*system_bell.XdgSystemBellV1.RingEvent) = .init(handleRingBell),
 request_set_cursor_shape: wl.Listener(*wlr.CursorShapeManagerV1.event.RequestSetShape) = .init(handleRequestSetCursorShape),
 toplevel_capture_request: wl.Listener(*wlr.ExtForeignToplevelImageCaptureSourceManagerV1.Request) = .init(handleToplevelCaptureRequest),
 new_capture_session: wl.Listener(*wlr.ExtImageCopyCaptureSessionV1) = .init(handleNewCaptureSession),
@@ -171,6 +174,7 @@ pub fn init(server: *Server, runtime_xwayland: bool) !void {
         .xdg_shell = try wlr.XdgShell.create(wl_server, 5),
         .xdg_decoration_manager = try wlr.XdgDecorationManagerV1.create(wl_server),
         .xdg_activation = try wlr.XdgActivationV1.create(wl_server),
+        .xdg_system_bell = try system_bell.XdgSystemBellV1.create(wl_server, 1),
         .xdg_foreign_registry = xdg_foreign_registry,
         .xdg_foreign_v2 = try wlr.XdgForeignV2.create(wl_server, xdg_foreign_registry),
 
@@ -254,6 +258,7 @@ pub fn init(server: *Server, runtime_xwayland: bool) !void {
     server.xdg_shell.events.new_toplevel.add(&server.new_xdg_toplevel);
     server.xdg_decoration_manager.events.new_toplevel_decoration.add(&server.new_toplevel_decoration);
     server.xdg_activation.events.request_activate.add(&server.request_activate);
+    server.xdg_system_bell.events.ring.add(&server.ring_bell);
     server.cursor_shape_manager.events.request_set_shape.add(&server.request_set_cursor_shape);
     server.toplevel_capture_source_manager.events.new_request.add(&server.toplevel_capture_request);
     server.image_copy_capture_manager.events.new_session.add(&server.new_capture_session);
@@ -369,6 +374,7 @@ fn allowlist(server: *Server, global: *const wl.Global) bool {
         global == server.xdg_shell.global or
         global == server.xdg_decoration_manager.global or
         global == server.xdg_activation.global or
+        global == server.xdg_system_bell.global or
         global == server.xdg_foreign_v2.exporter.global or
         global == server.xdg_foreign_v2.importer.global or
         global == server.data_device_manager.global or
@@ -519,15 +525,31 @@ fn handleNewXwaylandSurface(_: *wl.Listener(*wlr.XwaylandSurface), xsurface: *wl
 }
 
 fn handleRequestActivate(
-    _: *wl.Listener(*wlr.XdgActivationV1.event.RequestActivate),
+    listener: *wl.Listener(*wlr.XdgActivationV1.event.RequestActivate),
     event: *wlr.XdgActivationV1.event.RequestActivate,
 ) void {
+    const server: *Server = @fieldParentPtr("request_activate", listener);
     const node_data = SceneNodeData.fromSurface(event.surface) orelse return;
     switch (node_data.data) {
-        .window => {}, // TODO support xdg-activation with a rwm extension protocol
+        // river-fx-v1 attention: the wm decides what to do with it.
+        .window => |window| server.fx.sendAttention(window, .activation),
         else => |tag| {
             log.info("ignoring xdg-activation-v1 activate request of {s} surface", .{@tagName(tag)});
         },
+    }
+}
+
+/// xdg-system-bell-v1: a client rang the bell, for a surface or for none.
+fn handleRingBell(
+    listener: *wl.Listener(*system_bell.XdgSystemBellV1.RingEvent),
+    event: *system_bell.XdgSystemBellV1.RingEvent,
+) void {
+    const server: *Server = @fieldParentPtr("ring_bell", listener);
+    const surface = event.surface orelse return;
+    const node_data = SceneNodeData.fromSurface(surface) orelse return;
+    switch (node_data.data) {
+        .window => |window| server.fx.sendAttention(window, .bell),
+        else => {},
     }
 }
 

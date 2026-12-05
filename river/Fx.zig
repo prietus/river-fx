@@ -118,7 +118,7 @@ fn setBlurData(data: scenefx.BlurData) void {
 
 pub fn init(fx: *Fx) !void {
     fx.* = .{
-        .global = try wl.Global.create(server.wl_server, river.FxV1, 6, *Fx, fx, bind),
+        .global = try wl.Global.create(server.wl_server, river.FxV1, 7, *Fx, fx, bind),
         .objects = undefined,
     };
     fx.objects.init();
@@ -154,6 +154,18 @@ pub fn setTextCursor(fx: *Fx, text_cursor: ?wlr.Box) void {
     fx.text_cursor = text_cursor;
     var it = fx.objects.iterator(.forward);
     while (it.next()) |object| sendTextCursor(object, text_cursor);
+}
+
+/// Tell the wm that a window wants attention: its client rang the bell
+/// for it or asked for it to be activated.
+pub fn sendAttention(fx: *Fx, window: *Window, reason: river.FxV1.AttentionReason) void {
+    const window_v1 = window.object orelse return;
+    var it = fx.objects.iterator(.forward);
+    while (it.next()) |object| {
+        if (object.getVersion() < 7) continue;
+        if (object.getClient() != window_v1.getClient()) continue;
+        object.sendAttention(window_v1, reason);
+    }
 }
 
 fn handleDestroy(object: *river.FxV1, _: ?*anyopaque) void {
