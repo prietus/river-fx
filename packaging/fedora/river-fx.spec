@@ -39,7 +39,7 @@
 %global debug_package %{nil}
 
 Name:           river-fx
-Version:        0.5.2.fx6
+Version:        0.5.2.fx7
 Release:        1%{?dist}
 Summary:        The river Wayland compositor drawn with SceneFX
 
@@ -141,6 +141,10 @@ export ZIG_GLOBAL_CACHE_DIR=$PWD/zig-cache
 
 
 %changelog
+* Sun Dec 13 2026 Carlos Prieto Ortiz <prietus@live.com> - 0.5.2.fx7-1
+- river no longer aborts when it exits (the listener of the system bell
+  was not removed)
+
 * Sat Dec 05 2026 Carlos Prieto Ortiz <prietus@live.com> - 0.5.2.fx6-1
 - river-fx-v1 version 7: attention, a window whose client rang the system
   bell (xdg-system-bell-v1, now offered) or asked for it to be activated

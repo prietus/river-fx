@@ -275,6 +275,7 @@ pub fn deinit(server: *Server) void {
     server.new_xdg_toplevel.link.remove();
     server.new_toplevel_decoration.link.remove();
     server.request_activate.link.remove();
+    server.ring_bell.link.remove();
     server.request_set_cursor_shape.link.remove();
     server.toplevel_capture_request.link.remove();
     server.new_capture_session.link.remove();
