@@ -76,6 +76,7 @@ pub fn build(b: *Build) !void {
     scanner.addSystemProtocol("staging/color-representation/color-representation-v1.xml");
     scanner.addSystemProtocol("staging/cursor-shape/cursor-shape-v1.xml");
     scanner.addSystemProtocol("staging/ext-session-lock/ext-session-lock-v1.xml");
+    scanner.addSystemProtocol("staging/pointer-warp/pointer-warp-v1.xml");
     scanner.addSystemProtocol("staging/tearing-control/tearing-control-v1.xml");
     scanner.addSystemProtocol("unstable/pointer-constraints/pointer-constraints-unstable-v1.xml");
     scanner.addSystemProtocol("unstable/pointer-gestures/pointer-gestures-unstable-v1.xml");
@@ -123,6 +124,7 @@ pub fn build(b: *Build) !void {
     scanner.generate("wp_tearing_control_manager_v1", 1);
     scanner.generate("wp_color_manager_v1", 2);
     scanner.generate("wp_color_representation_manager_v1", 1);
+    scanner.generate("wp_pointer_warp_v1", 1);
 
     scanner.generate("river_window_manager_v1", 6);
     scanner.generate("river_xkb_bindings_v1", 3);

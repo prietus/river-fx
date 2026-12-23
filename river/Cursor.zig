@@ -650,6 +650,84 @@ pub fn updateState(cursor: *Cursor) void {
     }
 }
 
+/// pointer-warp-v1: the client asks for the pointer to be moved to (sx, sy)
+/// on its surface. Honored only if the surface has pointer focus and the
+/// pointer would still be on it afterwards.
+pub fn warpFromClient(
+    cursor: *Cursor,
+    seat_client: *wlr.Seat.Client,
+    surface: *wlr.Surface,
+    sx: f64,
+    sy: f64,
+) void {
+    const pointer_state = &cursor.seat.wlr_seat.pointer_state;
+    if (pointer_state.focused_client != seat_client or pointer_state.focused_surface != surface) {
+        log.debug("pointer warp rejected: surface does not have pointer focus", .{});
+        return;
+    }
+    if (sx < 0 or sy < 0 or
+        sx >= @as(f64, @floatFromInt(surface.current.width)) or
+        sy >= @as(f64, @floatFromInt(surface.current.height)))
+    {
+        log.debug("pointer warp rejected: position outside of the surface", .{});
+        return;
+    }
+
+    // The position of the pointer on the focused surface is known, the
+    // target is that far from where the cursor is now.
+    const lx = cursor.wlr_cursor.x + (sx - pointer_state.sx);
+    const ly = cursor.wlr_cursor.y + (sy - pointer_state.sy);
+
+    switch (cursor.mode) {
+        .passthrough => {
+            // Not into a part of the surface that is covered or does not
+            // take input: the pointer would leave the surface.
+            const result = server.scene.at(lx, ly) orelse return;
+            if (result.surface != surface) {
+                log.debug("pointer warp rejected: target is not on the surface", .{});
+                return;
+            }
+        },
+        // Implicit grab: the surface keeps the focus wherever the pointer goes
+        .down => {},
+        .ignore, .drag, .op => return,
+    }
+
+    const active_constraint = blk: {
+        const constraint = cursor.constraint orelse break :blk null;
+        if (constraint.state != .active) break :blk null;
+        if (constraint.wlr_constraint.type == .locked or
+            constraint.wlr_constraint.surface != surface or
+            !constraint.wlr_constraint.region.containsPoint(@intFromFloat(sx), @intFromFloat(sy), null))
+        {
+            log.debug("pointer warp rejected: against the active pointer constraint", .{});
+            return;
+        }
+        break :blk constraint;
+    };
+
+    if (!cursor.wlr_cursor.warp(null, lx, ly)) {
+        log.debug("pointer warp rejected: target is outside of the outputs", .{});
+        return;
+    }
+
+    if (active_constraint) |constraint| {
+        constraint.state.active.sx = sx;
+        constraint.state.active.sy = sy;
+    }
+
+    switch (cursor.mode) {
+        .passthrough => cursor.updateState(),
+        .down => |data| cursor.seat.wlr_seat.pointerNotifyMotion(
+            util.msecTimestamp(),
+            data.sx + (cursor.wlr_cursor.x - data.lx),
+            data.sy + (cursor.wlr_cursor.y - data.ly),
+        ),
+        else => unreachable,
+    }
+    cursor.seat.wlr_seat.pointerNotifyFrame();
+}
+
 /// Pass an event on to the surface under the cursor, if any.
 fn passthrough(cursor: *Cursor, time: u32) void {
     assert(cursor.mode == .passthrough or cursor.mode == .drag);

@@ -14,7 +14,7 @@ that draws with [SceneFX](https://github.com/wlrfx/scenefx) instead of
 wlroots' scene graph, to give window managers what river's protocol cannot
 express: translucent windows, rounded corners and blur.
 
-It differs from river in two things, and tracks it otherwise (branch `fx`,
+It differs from river in a few things, and tracks it otherwise (branch `fx`,
 currently on river 0.5.2):
 
 - it links SceneFX (0.5, with wlroots 0.20) and uses its renderer;
@@ -32,6 +32,9 @@ currently on river 0.5.2):
   attention: its client rang the system bell (`xdg-system-bell-v1`, which
   river does not offer) or asked for it to be activated
   (`xdg-activation-v1`, which river ignores).
+- it offers `pointer-warp-v1`, with which a client moves the pointer to a
+  position on its own surface, if that surface has the pointer (SDL 3 uses
+  it for `SDL_WarpMouseInWindow`).
 
 Window managers that do not know the protocol work exactly as on river. It
 was written for [rivermonad](https://github.com/prietus/rivermonad), which

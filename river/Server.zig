@@ -35,6 +35,7 @@ const WindowManager = @import("WindowManager.zig");
 const XdgDecoration = @import("XdgDecoration.zig");
 const XdgToplevel = @import("XdgToplevel.zig");
 const XkbBindings = @import("XkbBindings.zig");
+const PointerWarp = @import("PointerWarp.zig");
 const XkbConfig = @import("XkbConfig.zig");
 const XwaylandOverrideRedirect = @import("XwaylandOverrideRedirect.zig");
 const XwaylandWindow = @import("XwaylandWindow.zig");
@@ -100,6 +101,7 @@ scene: Scene,
 input_manager: InputManager,
 libinput_config: LibinputConfig,
 xkb_config: XkbConfig,
+pointer_warp: PointerWarp,
 om: OutputManager,
 idle_inhibit_manager: IdleInhibitManager,
 lock_manager: LockManager,
@@ -200,6 +202,7 @@ pub fn init(server: *Server, runtime_xwayland: bool) !void {
         .input_manager = undefined,
         .libinput_config = undefined,
         .xkb_config = undefined,
+        .pointer_warp = undefined,
         .idle_inhibit_manager = undefined,
         .lock_manager = undefined,
         .wm = undefined,
@@ -251,6 +254,7 @@ pub fn init(server: *Server, runtime_xwayland: bool) !void {
     try server.input_manager.init();
     try server.libinput_config.init();
     try server.xkb_config.init();
+    try server.pointer_warp.init();
     try server.idle_inhibit_manager.init();
     try server.lock_manager.init();
 
@@ -385,6 +389,7 @@ fn allowlist(server: *Server, global: *const wl.Global) bool {
         global == server.om.xdg_output_manager.global or
         global == server.input_manager.relative_pointer_manager.global or
         global == server.input_manager.pointer_constraints.global or
+        global == server.pointer_warp.global or
         global == server.input_manager.text_input_manager.global or
         global == server.input_manager.tablet_manager.global or
         global == server.input_manager.pointer_gestures.global or
