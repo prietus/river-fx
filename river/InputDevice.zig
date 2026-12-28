@@ -176,10 +176,49 @@ pub fn activeMapping(device: *const InputDevice) wlr.Box {
     if (!mapping.empty()) {
         return mapping;
     }
-    if (device.config.map_to_output) |output| {
+    if (device.absoluteOutput()) |output| {
         server.om.output_layout.getBox(output, &mapping);
     }
     return mapping;
+}
+
+/// The output the absolute coordinates of the device belong to: the one it
+/// was mapped to, or for a touchscreen that was not mapped to anything the
+/// built-in panel, which is what it is glued to in a laptop or a tablet.
+fn absoluteOutput(device: *const InputDevice) ?*wlr.Output {
+    if (device.config.map_to_output) |output| return output;
+    if (device.wlr_device.type != .touch) return null;
+
+    var it = server.om.outputs.iterator(.forward);
+    while (it.next()) |output| {
+        const wlr_output = output.wlr_output orelse continue;
+        const name = mem.span(wlr_output.name);
+        for ([_][]const u8{ "eDP-", "LVDS-", "DSI-" }) |prefix| {
+            if (mem.startsWith(u8, name, prefix)) return wlr_output;
+        }
+    }
+    return null;
+}
+
+/// Absolute coordinates (0.0 - 1.0) of a touchscreen are those of the panel
+/// as it was built; the output may be shown rotated (a panel mounted in
+/// portrait in a landscape device). Turns them into coordinates of the
+/// output as it is shown, like wlr_cursor does for a device mapped to an
+/// output.
+pub fn orientTouch(device: *const InputDevice, x: f64, y: f64) struct { f64, f64 } {
+    if (!device.config.map_to_rectangle.empty()) return .{ x, y };
+    const output = device.absoluteOutput() orelse return .{ x, y };
+    return switch (output.transform) {
+        .normal => .{ x, y },
+        .@"90" => .{ 1 - y, x },
+        .@"180" => .{ 1 - x, 1 - y },
+        .@"270" => .{ y, 1 - x },
+        .flipped => .{ 1 - x, y },
+        .flipped_90 => .{ y, x },
+        .flipped_180 => .{ x, 1 - y },
+        .flipped_270 => .{ 1 - y, 1 - x },
+        _ => .{ x, y },
+    };
 }
 
 fn handleRemove(listener: *wl.Listener(*wlr.InputDevice), _: *wlr.InputDevice) void {

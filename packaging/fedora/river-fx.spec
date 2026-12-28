@@ -39,7 +39,7 @@
 %global debug_package %{nil}
 
 Name:           river-fx
-Version:        0.5.2.fx7
+Version:        0.5.2.fx8
 Release:        1%{?dist}
 Summary:        The river Wayland compositor drawn with SceneFX
 
@@ -141,6 +141,13 @@ export ZIG_GLOBAL_CACHE_DIR=$PWD/zig-cache
 
 
 %changelog
+* Mon Dec 28 2026 Carlos Prieto Ortiz <prietus@live.com> - 0.5.2.fx8-1
+- Touchscreens: the coordinates turn with the output (a panel mounted in
+  portrait), and a touchscreen that is not mapped belongs to the built-in
+  panel
+- A touch on a client without wl_touch moves the pointer and clicks
+- pointer-warp-v1
+
 * Sun Dec 13 2026 Carlos Prieto Ortiz <prietus@live.com> - 0.5.2.fx7-1
 - river no longer aborts when it exits (the listener of the system bell
   was not removed)

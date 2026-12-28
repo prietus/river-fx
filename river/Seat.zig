@@ -320,6 +320,11 @@ touch_state: enum {
 touch_points: std.array_hash_map.Auto(i32, TouchPoint) = .empty,
 /// Fixed capacity of touch_points_max
 touch_ops: std.array_hash_map.Auto(i32, TouchOp) = .empty,
+/// The touch point that stands in for the pointer: it went down on the
+/// surface of a client that does not handle touch (it has no wl_touch), so
+/// the pointer is moved under the finger and its left button is held while
+/// the finger is down.
+touch_pointer: ?i32 = null,
 touch_arbitration_timer: *wl.EventSource,
 
 /// The currently in progress drag operation type.
@@ -609,6 +614,8 @@ pub fn processTouchMotion(seat: *Seat, event: *const Seat.Event.TouchMotion) voi
                         const sx = down.sx + (touch_point.lx - touch_point.lx_down);
                         const sy = down.sy + (touch_point.ly - touch_point.ly_down);
                         seat.wlr_seat.touchNotifyMotion(touch_point.msec_motion, event.touch_id, sx, sy);
+                    } else if (seat.touch_pointer == event.touch_id) {
+                        seat.touchPointerMove(touch_point.lx, touch_point.ly, touch_point.msec_motion);
                     }
                 }
             },
@@ -646,7 +653,11 @@ pub fn processTouchUp(seat: *Seat, event: *const Seat.Event.TouchUp) void {
         .passthrough => {
             assert(seat.touch_gestures.active == null);
             assert(seat.touch_points.orderedRemove(event.touch_id));
-            _ = seat.wlr_seat.touchNotifyUp(event.time_msec, event.touch_id);
+            if (seat.touch_pointer == event.touch_id) {
+                seat.touchPointerRelease(event.time_msec);
+            } else {
+                _ = seat.wlr_seat.touchNotifyUp(event.time_msec, event.touch_id);
+            }
         },
         .eat => {
             assert(seat.touch_points.orderedRemove(event.touch_id));
@@ -683,6 +694,8 @@ pub fn processTouchCancel(seat: *Seat) void {
 }
 
 pub fn touchOpCancel(seat: *Seat) void {
+    if (seat.touch_pointer != null) seat.touchPointerRelease(0);
+
     for (seat.touch_ops.values()) |*op| {
         assert(op.scheduled == .none);
         op.scheduled = .cancel;
@@ -701,17 +714,32 @@ fn touchPointSendDown(seat: *Seat, touch_id: i32, touch_point: *TouchPoint) void
         seat.interact(result);
 
         if (result.surface) |surface| {
-            touch_point.sent_down = .{
-                .sx = result.sx,
-                .sy = result.sy,
-                .serial = seat.wlr_seat.touchNotifyDown(
-                    surface,
-                    touch_point.msec_down,
-                    touch_id,
-                    result.sx,
-                    result.sy,
-                ),
-            };
+            if (seat.takesTouch(surface)) {
+                touch_point.sent_down = .{
+                    .sx = result.sx,
+                    .sy = result.sy,
+                    .serial = seat.wlr_seat.touchNotifyDown(
+                        surface,
+                        touch_point.msec_down,
+                        touch_id,
+                        result.sx,
+                        result.sy,
+                    ),
+                };
+            } else if (seat.touch_pointer == null) {
+                // One finger at a time: there is one pointer.
+                seat.touch_pointer = touch_id;
+                seat.touchPointerMove(touch_point.lx_down, touch_point.ly_down, touch_point.msec_down);
+                seat.cursor.processButton(&.{
+                    .time_msec = touch_point.msec_down,
+                    .button = btn_left,
+                    .state = .pressed,
+                });
+                seat.wlr_seat.pointerNotifyFrame();
+                if (touch_point.lx != touch_point.lx_down or touch_point.ly != touch_point.ly_down) {
+                    seat.touchPointerMove(touch_point.lx, touch_point.ly, touch_point.msec_motion);
+                }
+            }
         }
     }
     if (touch_point.sent_down) |down| {
@@ -721,6 +749,41 @@ fn touchPointSendDown(seat: *Seat, touch_id: i32, touch_point: *TouchPoint) void
             seat.wlr_seat.touchNotifyMotion(touch_point.msec_motion, touch_id, sx, sy);
         }
     }
+}
+
+/// BTN_LEFT of linux/input-event-codes.h
+const btn_left = 0x110;
+
+/// Whether the client of the surface listens to touch events. One that does
+/// not would never know about a finger on it.
+fn takesTouch(seat: *Seat, surface: *wlr.Surface) bool {
+    const client = seat.wlr_seat.clientForWlClient(surface.resource.getClient()) orelse return false;
+    return !client.touches.empty();
+}
+
+fn touchPointerMove(seat: *Seat, lx: f64, ly: f64, time_msec: u32) void {
+    const dx = lx - seat.cursor.wlr_cursor.x;
+    const dy = ly - seat.cursor.wlr_cursor.y;
+    seat.cursor.processMotionRelative(&.{
+        .mapping = .{ .x = 0, .y = 0, .width = 0, .height = 0 },
+        .time_msec = time_msec,
+        .delta_x = dx,
+        .delta_y = dy,
+        .unaccel_dx = dx,
+        .unaccel_dy = dy,
+    });
+    seat.wlr_seat.pointerNotifyFrame();
+}
+
+fn touchPointerRelease(seat: *Seat, time_msec: u32) void {
+    assert(seat.touch_pointer != null);
+    seat.touch_pointer = null;
+    seat.cursor.processButton(&.{
+        .time_msec = time_msec,
+        .button = btn_left,
+        .state = .released,
+    });
+    seat.wlr_seat.pointerNotifyFrame();
 }
 
 fn touchArbitrationTimeout(seat: *Seat) c_int {

@@ -879,12 +879,13 @@ fn queueTouchDown(
 ) void {
     const cursor: *Cursor = @fieldParentPtr("touch_down", listener);
     const device: *InputDevice = @ptrCast(@alignCast(event.device.data));
+    const x, const y = device.orientTouch(event.x, event.y);
     cursor.seat.queueEvent(.{ .touch_down = .{
         .mapping = device.activeMapping(),
         .time_msec = event.time_msec,
         .touch_id = event.touch_id,
-        .x = event.x,
-        .y = event.y,
+        .x = x,
+        .y = y,
     } }) catch {};
 }
 
@@ -894,12 +895,13 @@ fn queueTouchMotion(
 ) void {
     const cursor: *Cursor = @fieldParentPtr("touch_motion", listener);
     const device: *InputDevice = @ptrCast(@alignCast(event.device.data));
+    const x, const y = device.orientTouch(event.x, event.y);
     cursor.seat.queueEvent(.{ .touch_motion = .{
         .mapping = device.activeMapping(),
         .time_msec = event.time_msec,
         .touch_id = event.touch_id,
-        .x = event.x,
-        .y = event.y,
+        .x = x,
+        .y = y,
     } }) catch {};
 }
 
